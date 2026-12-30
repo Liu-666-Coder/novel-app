@@ -1,31 +1,89 @@
-ta.setSelectionRange(0,ta.value.length);
-      const ok=document.execCommand('copy');
-      ta.remove();
-      toast(ok?'已复制':'复制失败，请长按手动复制');
-    }catch(e){
-      toast('复制失败，请长按手动复制');
-    }
-  }
-
-  function downloadFile(name,content,type){
-    try{
-      const blob=new Blob([content],{type:type});
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url;a.download=name;
-      document.body.appendChild(a);a.click();a.remove();
-      setTimeout(function(){URL.revokeObjectURL(url)},1000);
-    }catch(e){
-      toast('当前环境不允许下载，请用复制');
-    }
-  }
-
-  window.state=state;
-  window.save=save;
-  window.esc=esc;
-
-  render();
-})();
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="网文工作台">
+<title>网文工作台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f1115;color:#e8eaf0;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:0 0 72px}
+header{position:sticky;top:0;background:#0f1115;border-bottom:1px solid #2a2f3a;padding:10px 12px}
+h1{margin:0;font-size:16px}.s{font-size:12px;color:#9aa3b2}
+main{padding:10px;max-width:720px;margin:auto}
+.c{background:#171a21;border:1px solid #2a2f3a;border-radius:12px;padding:12px;margin-bottom:10px}
+label{display:block;font-size:12px;color:#9aa3b2;margin:8px 0 4px}
+input,textarea{width:100%;background:#0d1016;border:1px solid #2a2f3a;color:#e8eaf0;border-radius:8px;padding:8px;font:14px/1.5 inherit}
+textarea{min-height:100px}
+.b{display:inline-block;border:1px solid #2a2f3a;background:#202532;color:#e8eaf0;border-radius:8px;padding:8px 10px;font-size:13px;margin:4px 4px 0 0;cursor:pointer;text-decoration:none}
+.p{background:#6ea8fe;color:#0b1020;border-color:#6ea8fe;font-weight:700}
+.g{color:#3ddc97;border-color:#3ddc97}
+.r{color:#ff6b6b}
+nav{position:fixed;left:0;right:0;bottom:0;background:#0f1115;border-top:1px solid #2a2f3a;display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:#9aa3b2;padding:8px 2px;border-radius:8px;font-size:13px}
+nav button.on{color:#e8eaf0;background:#202532}
+.i{border:1px solid #2a2f3a;border-radius:10px;padding:10px;margin-bottom:8px;background:#12151c}
+.m{font-size:12px;color:#9aa3b2}
+</style>
+</head>
+<body>
+<header><h1>网文工作台</h1><div class="s">书模板 · 免费AI提示词 · 半自动发布</div></header>
+<main id="a"></main>
+<nav>
+<button id="t0" onclick="go(0)">书模板</button>
+<button id="t1" onclick="go(1)">写章</button>
+<button id="t2" onclick="go(2)">发布</button>
+</nav>
+<script>
+var K='nv7',S=JSON.parse(localStorage.getItem(K)||'null')||{p:0,b:{ti:'我的第一本书',w:'',o:'',st:'',tb:''},l:[],d:'',no:'1',ct:'',co:''};
+function sv(){localStorage.setItem(K,JSON.stringify(S))}
+function e(x){return String(x||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function g(n){S.p=n;sv();R()}
+function R(){
+ for(var i=0;i<3;i++)document.getElementById('t'+i).className=S.p==i?'on':'';
+ document.getElementById('a').innerHTML=S.p==0?B():S.p==1?W():P();sv();
+}
+function B(){var b=S.b;return `<div class="c"><div class="m">只存本机，自动保存</div>
+<label>书名</label><input value="${e(b.ti)}" oninput="S.b.ti=this.value;sv()">
+<label>世界观</label><textarea style="min-height:120px" oninput="S.b.w=this.value;sv()">${e(b.w)}</textarea>
+<label>全书大纲</label><textarea style="min-height:130px" oninput="S.b.o=this.value;sv()">${e(b.o)}</textarea>
+<label>每章写法</label><textarea oninput="S.b.st=this.value;sv()">${e(b.st)}</textarea>
+<label>禁忌</label><textarea oninput="S.b.tb=this.value;sv()">${e(b.tb)}</textarea>
+<button class="b p" onclick="g(1)">去写章</button></div>`}
+function W(){return `<div class="c">
+<label>第几章</label><input id="no" value="${e(S.no)}">
+<label>章节名</label><input id="ct" value="${e(S.ct)}">
+<label>本章要求/细纲</label><textarea id="co">${e(S.co)}</textarea>
+<div><button class="b p" onclick="cp(1)">复制提示词并开DeepSeek</button>
+<button class="b" onclick="cp(0)">只复制提示词</button>
+<a class="b" href="https://chat.deepseek.com/" target="_blank">DeepSeek</a>
+<a class="b" href="https://www.doubao.com/chat/" target="_blank">豆包</a>
+<a class="b" href="https://kimi.moonshot.cn/" target="_blank">Kimi</a></div>
+<div class="m" style="margin-top:8px">不填Key不扣费。生成完复制正文，回来点下面粘回。</div></div>
+<div class="c"><label>本章正文</label><textarea id="db" style="min-height:260px" oninput="S.d=this.value;sv()">${e(S.d)}</textarea>
+<button class="b g" onclick="pst()">从剪贴板粘回</button>
+<button class="b p" onclick="sav()">保存到发布队列</button>
+<button class="b" onclick="clr()">清空</button></div>`}
+function sy(){var n=document.getElementById('no'),c=document.getElementById('ct'),o=document.getElementById('co');if(n)S.no=n.value;if(c)S.ct=c.value;if(o)S.co=o.value;sv()}
+function pr(){sy();var b=S.b,p=S.l[0]?(S.l[0].body||'').slice(-600):'';
+return `你是中文网文作者。只输出章节正文，不要解释不要总结。\n\n【书名】${b.ti||'未命名'}\n【世界观】${b.w||'未填'}\n【大纲】${b.o||'未填'}\n【每章写法】${b.st||'未填'}\n【禁忌】${b.tb||'无'}\n\n【上一章结尾】\n${p||'无'}\n\n【本章要求】\n第${S.no||'1'}章《${S.ct||''}》\n${S.co||'按大纲推进'}\n\n直接写正文，章末留钩子。`}
+function cp(open){var t=pr();if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>{});if(open)setTimeout(()=>window.open('https://chat.deepseek.com/','_blank'),200);alert('已复制提示词')}
+function pst(){if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(t=>{if(t){S.d=t;document.getElementById('db').value=t;sv();alert('已粘回')}}).catch(()=>alert('请长按正文框手动粘贴'))}else alert('请长按正文框手动粘贴')}
+function clr(){S.d='';document.getElementById('db').value='';sv()}
+function sav(){sy();var d=document.getElementById('db').value;if(!d.trim())return alert('正文为空');S.l.unshift({id:Date.now(),no:S.no||'1',ct:S.ct||'未命名',body:d,st:0,qd:0});S.d='';sv();g(2)}
+function P(){if(!S.l.length)return `<div class="c"><div class="m">队列为空</div><button class="b p" onclick="g(1)">去写章</button></div>`;
+return `<div class="c"><b>发布队列</b><div class="m">复制正文 → 手动发平台 → 点标记已发</div></div>`+S.l.map(x=>`<div class="i"><b>第${e(x.no)}章 ${e(x.ct)}</b><div class="m">${e(x.body.slice(0,80))}...</div>
+<div><button class="b p" onclick="cpb(${x.id})">复制标题+正文</button>
+<a class="b" href="https://fanqienovel.com/main/writer/" target="_blank">番茄</a>
+<a class="b" href="https://write.qidian.com/" target="_blank">起点</a></div>
+<div><button class="b g" onclick="mk(${x.id},'st')">番茄:${x.st?'已发':'待发'}</button>
+<button class="b g" onclick="mk(${x.id},'qd')">起点:${x.qd?'已发':'待发'}</button>
+<button class="b r" onclick="dl(${x.id})">删除</button></div></div>`).join('')}
+function cpb(id){var x=S.l.find(i=>i.id==id);if(x)navigator.clipboard.writeText(`第${x.no}章 ${x.ct}\n\n${x.body}`);alert('已复制')}
+function mk(id,k){var x=S.l.find(i=>i.id==id);if(x){x[k]=!x[k];sv();R()}}
+function dl(id){S.l=S.l.filter(i=>i.id!=id);sv();R()}
+R();
 </script>
 </body>
 </html>
