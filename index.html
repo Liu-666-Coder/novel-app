@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>网文书模板 · AI写章 · 半自动发布</title>
+<style>
+:root{
+  --bg:#0f1115;--card:#171a21;--line:#2a2f3a;--text:#e8eaf0;--muted:#9aa3b2;
+  --accent:#6ea8fe;--ok:#3ddc97;--warn:#ffb86b;--danger:#ff6b6b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  padding-bottom:78px;
+}
+header{
+  position:sticky;top:0;z-index:5;background:rgba(15,17,21,.97);
+  border-bottom:1px solid var(--line);padding:12px 14px;
+}
+header h1{font-size:16px;margin:0}
+.sub{font-size:12px;color:var(--muted);margin-top:3px}
+main{padding:12px;max-width:760px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{
+  border:1px solid var(--line);background:#202532;color:var(--text);
+  border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:700}
+.btn.ok{background:rgba(61,220,151,.15);border-color:rgba(61,220,151,.5);color:var(--ok)}
+.btn.warn{background:rgba(255,184,107,.12);border-color:rgba(255,184,107,.4);color:var(--warn)}
+.btn.danger{background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.4);color:var(--danger)}
+.btn.small{padding:7px 9px;font-size:12px}
+.btn.block{width:100%;display:block}
+input,textarea,select{
+  width:100%;background:#0d1016;border:1px solid var(--line);
+  color:var(--text);border-radius:10px;padding:10px;font-size:14px;outline:none;
+}
+textarea{min-height:120px;resize:vertical;line-height:1.6}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 6px}
+.muted{color:var(--muted);font-size:12px;line-height:1.6}
+.pill{
+  display:inline-block;font-size:11px;padding:3px 7px;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted);margin:2px 4px 2px 0;
+}
+  .pill.ok{color:var(--ok);border-color:rgba(61,220,151,.4)}
+.pill.warn{color:var(--warn);border-color:rgba(255,184,107,.4)}
+.list-item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#12151c}
+.list-item h3{margin:0 0 6px;font-size:15px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+nav{
+  position:fixed;left:0;right:0;bottom:0;background:rgba(15,17,21,.98);
+  border-top:1px solid var(--line);display:flex;
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px;z-index:10;
+}
+nav button{
+  flex:1;background:transparent;border:0;color:var(--muted);
+  padding:10px 2px;border-radius:10px;font-size:13px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+nav button.active{color:var(--text);background:#202532}
+#toast{
+  position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(10px);
+  background:#e8eaf0;color:#0b1020;padding:10px 14px;border-radius:999px;
+  font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;
+  z-index:20;max-width:90vw;text-align:center;
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.help-box{background:#12151c;border:1px dashed var(--line);border-radius:10px;padding:10px;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>网文书模板 · AI写章 · 半自动发布</h1>
+  <div class="sub">一本书：世界观 / 大纲 / 每章写法 → 生成指定章 → 半自动发布</div>
+</header>
+
+<main id="app"></main>
+
+<nav>
+  <button id="tab-book" onclick="setTab('book')">书模板</button>
+  <button id="tab-write" onclick="setTab('write')">写章</button>
+  <button id="tab-publish" onclick="setTab('publish')">发布</button>
+  <button id="tab-ai" onclick="setTab('ai')">AI设置</button>
+</nav>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  const KEY='novel_ai_book_v2';
+  
+  const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+  function defaultState(){
+    return {
+      tab:'book',
+      book:{
+        title:'我的第一本书',
+        worldview:'',
+        outline:'',
+        style:'',
+        taboo:''
+      },
+      ai:{
+        url:'https://api.deepseek.com/chat/completions',
+        key:'',
+        model:'deepseek-chat'
+      },
+      chapters:[],
+      draft:'',
+      lastNo:'1',
+      lastTitle:'',
+      lastOutline:''
+    };
+  }
+
+  let memoryState=null;
+  function loadState(){
+    try{
+      const raw=localStorage.getItem(KEY);
+      if(raw)return JSON.parse(raw);
+    }catch(e){}
+    return memoryState||defaultState();
+  }
+  let state=loadState();
+
+  function save(){
+    memoryState=state;
+    try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+  }
+
+  function esc(s){
+    return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  function toast(msg){
+    const el=document.getElementById('toast');
+    if(!el)return;
+    el.textContent=msg;
+    el.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer=setTimeout(function(){el.classList.remove('show')},1900);
+  }
+
+  window.setTab=function(t){
+    state.tab=t;
+    save();
+    render();
+    window.scrollTo({top:0,behavior:'smooth'});
+  };
+
+  window.render=render;
+
+  function render(){
+    document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('active')});
+    const btn=document.getElementById('tab-'+state.tab);
+    if(btn)btn.classList.add('active');
+
+    const app=document.getElementById('app');
+    if(!app)return;
+
+    if(state.tab==='book')app.innerHTML=renderBook();
+    else if(state.tab==='write')app.innerHTML=renderWrite();
+    else if(state.tab==='publish')app.innerHTML=renderPublish();
+    else app.innerHTML=renderAI();
+
+    save();
+  }
+
+  function renderBook(){
+    const b=state.book;
+    return `
+      <div class="card">
+        <div class="muted">这里的设定会自动带入每次 AI 写章。改完自动保存。</div>
+        <label>书名</label>
+        <input value="${esc(b.title)}" oninput="state.book.title=this.value;save()">
+        <label>世界观 / 背景设定</label>
+        <textarea style="min-height:140px" placeholder="时代、地点、力量体系、势力、规则、金手指..." oninput="state.book.worldview=this.value;save()">${esc(b.worldview)}</textarea>
+        <label>全书大纲 / 卷纲</label>
+        <textarea style="min-height:160px" placeholder="主线、阶段目标、每卷推进、关键转折..." oninput="state.book.outline=this.value;save()">${esc(b.outline)}</textarea>
+        <label>每章写法 / 风格规范</label>
+        <textarea style="min-height:140px" placeholder="人称、文风、节奏、字数、爽点、钩子、对话比例、章节结构..." oninput="state.book.style=this.value;save()">${esc(b.style)}</textarea>
+        <label>禁忌 / 雷点 / 不要出现</label>
+        <textarea placeholder="不要解释剧情、不要总结、不要出现现代梗、不要圣母..." oninput="state.book.taboo=this.value;save()">${esc(b.taboo)}</textarea>
+        <div class="actions">
+          <button class="btn primary" type="button" onclick="setTab('write')">去写章</button>
+          <button class="btn" type="button" onclick="setTab('ai')">配置AI</button>
+          try{data=JSON.parse(text)}catch(e){throw new Error('返回非JSON：'+text.slice(0,200))}
+      if(!res.ok)throw new Error((data.error&&data.error.message)||text.slice(0,200));
+      const out=data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content;
+      if(!out)throw new Error('AI没有返回正文');
+      state.draft=out;
+      save();
+      setTab('write');
+      toast('已生成，检查后保存');
+    }catch(e){
+      toast('直连失败：'+String(e.message||e).slice(0,40));
+      setTimeout(function(){
+        alert('浏览器直连失败（常见原因：CORS / Key / 网络 / 无痕限制）。\n\n请点“复制完整提示词”，粘到任意AI，再把正文贴回“本章正文”。\n\n错误：'+(e.message||e));
+      },200);
+    }finally{
+      const b2=document.getElementById('ai-write-btn');
+      if(b2){b2.disabled=false;b2.textContent='AI 写这一章'}
+    }
+  };
+
+  window.copyDraft=function(){
+    syncWriteInputs();
+    const el=document.getElementById('draft-body');
+    const t=(el&&el.value)||state.draft;
+    if(!t.trim()){toast('正文为空');return}
+    copyText(t);
+  };
+
+  window.clearDraft=function(){
+    state.draft='';
+    const el=document.getElementById('draft-body');
+    if(el)el.value='';
+    save();
+    toast('已清空');
+  };
+  window.saveChapter=function(){
+    syncWriteInputs();
+    const bodyEl=document.getElementById('draft-body');
+    const body=(bodyEl&&bodyEl.value)||state.draft;
+    if(!body.trim()){toast('正文为空');return}
+    const no=state.lastNo||String(state.chapters.length+1);
+    const title=state.lastTitle||('第'+no+'章');
+    const outline=state.lastOutline||'';
+    state.chapters.unshift({
+      id:uid(),
+      no:no,
+      title:title,
+      outline:outline,
+      body:body,
+      createdAt:Date.now(),
+      status:{fanqie:'待发',qidian:'待导出'},
+      remind:''
+    });
+    state.draft='';
+    save();
+    setTab('publish');
+    toast('已保存到发布队列');
+  };
+
+  function renderPublish(){
+    if(!state.chapters.length){
+      return `
+        <div class="card">
+          <div class="row"><b>发布队列</b><span class="muted">半自动：复制 / 导出 / 打开平台 / 标记已发</span></div>
+        </div>
+        <div class="card">
+          <div class="muted" style="margin-bottom:10px">还没有章节，先去“写章”生成并保存。</div>
+          <button class="btn primary block" type="button" onclick="setTab('write')">去“写章”生成并保存</button>
+        </div>
+      `;
+    }
+
+    const list=state.chapters.map(function(c){
+      const preview=(c.body||'').slice(0,120).replace(/\n/g,' ');
+      return `
+        <div class="list-item">
+          <h3>第${esc(c.no)}章 ${esc(c.title)}</h3>
+          <div class="muted">${esc(preview)}${(c.body||'').length>120?'…':''}</div>
+          <div style="margin-top:8px">
+            <span class="pill ${c.status&&c.status.fanqie==='已发'?'ok':'warn'}">番茄：${esc(c.status&&c.status.fanqie||'待发')}</span>
+            <span class="pill ${c.status&&c.status.qidian==='已发'?'ok':'warn'}">起点：${esc(c.status&&c.status.qidian||'待导出')}</span>
+            ${c.remind?'<span class="pill">提醒：'+esc(fmt(c.remind))+'</span>':''}
+          </div>
+
+          <div class="actions">
+            <button class="btn small primary" type="button" onclick="copyChapter('${c.id}')">复制标题+正文</button>
+            <button class="btn small" type="button" onclick="copyTitle('${c.id}')">复制标题</button>
+            <button class="btn small" type="button" onclick="exportTxt('${c.id}')">导出TXT</button>
+            <button class="btn small danger" type="button" onclick="delChapter('${c.id}')">删除</button>
+          </div>
+              <div class="actions">
+            <button class="btn small" type="button" onclick="openPlatform('fanqie')">打开番茄</button>
+            <button class="btn small ok" type="button" onclick="mark('${c.id}','fanqie')">标记番茄已发</button>
+            <button class="btn small" type="button" onclick="openPlatform('qidian')">打开起点</button>
+            <button class="btn small ok" type="button" onclick="mark('${c.id}','qidian')">标记起点已发</button>
+          </div>
+
+          <div class="actions">
+            <input type="datetime-local" id="rem-${c.id}" value="${esc(c.remind||'')}" style="max-width:210px">
+            <button class="btn small warn" type="button" onclick="setRemind('${c.id}')">存提醒</button>
+            <button class="btn small" type="button" onclick="addCal('${c.id}')">加入日历</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="card">
+        <div class="row"><b>发布队列</b><span class="muted">半自动：复制 / 导出 / 打开平台 / 标记已发</span></div>
+      </div>
+      ${list}
+    `;
+  }
+
+  window.mark=function(id,p){
+    const c=state.chapters.find(function(x){return x.id===id});
+    if(!c)return;
+    if(!c.status)c.status={fanqie:'待发',qidian:'待导出'};
+    c.status[p]='已发';
+    save();
+    render();
+    toast('已标记');
+  };
+
+  window.copyChapter=function(id){
+    const c=state.chapters.find(function(x){return x.id===id});
+    if(!c)return;
+    copyText('第'+c.no+'章 '+c.title+'\n\n'+c.body);
+  };
+
+  window.copyTitle=function(id){
+    const c=state.chapters.find(function(x){return x.id===id});
+    if(!c)return;
+    copyText('第'+c.no+'章 '+c.title);
+  };
+
+  window.exportTxt=function(id){
+    const c=state.chapters.find(function(x){return x.id===id});
+    if(!c)return;
+    downloadFile('第'+c.no+'章-'+c.title+'.txt','第'+c.no+'章 '+c.title+'\n\n'+c.body,'text/plain;charset=utf-8');
+    toast('已导出TXT');
+  };
+
+  window.openPlatform=function(p){
+    const u={
+      fanqie:'https://fanqienovel.com/main/writer/',
+      qidian:'https://write.qidian.com/'
+    }[p];
+    try{
+      const a=document.createElement('a');
+      a.href=u;a.target='_blank';a.rel='noopener';
+      document.body.appendChild(a);a.click();a.remove();
+      toast('已尝试打开；没反应就手动开App');
+    }catch(e){
+      toast('请手动打开平台App');
+    }
+  };
+  window.setRemind=function(id){
+    const c=state.chapters.find(function(x){return x.id===id});
+    if(!c)return;
+    const el=document.getElementById('rem-'+id);
+    if(el)c.remind=el.value;
+    save();
+    render();
+    toast('提醒已存本机');
+  };
+
+  window.addCal=function(id){
+    const c=state.chapters.find(function(x){return x.id===id});
+    if(!c)return;
+    if(!c.remind){toast('先存提醒时间');return}
+    const d=new Date(c.remind);
+    if(isNaN(d)){toast('时间无效');return}
+    const pad=function(n){return String(n).padStart(2,'0')};
+    const dt=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(d.getHours())+pad(d.getMinutes())+'00';
+    const ics='BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:'+c.id+'\nDTSTART:'+dt+'\nSUMMARY:发布第'+c.no+'章 '+c.title+'\nEND:VEVENT\nEND:VCALENDAR';
+    downloadFile('提醒-第'+c.no+'章.ics',ics,'text/calendar;charset=utf-8');
+    toast('已生成日历文件');
+  };
+
+  let pendingDeleteId=null;
+  window.delChapter=function(id){
+    if(pendingDeleteId===id){
+      pendingDeleteId=null;
+      state.chapters=state.chapters.filter(function(x){return x.id!==id});
+      save();
+      render();
+      toast('已删除');
+    }else{
+      pendingDeleteId=id;
+      toast('再点一次“删除”确认');
+    }
+  };
+
+  function fmt(v){
+    const d=new Date(v);
+    if(isNaN(d))return v;
+    return d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  }
+
+  function renderAI(){
+    const a=state.ai;
+    return `
+      <div class="card">
+          <div class="muted">填兼容 OpenAI 的接口。Key只存在本机；无痕模式关闭即失。直连若被CORS拦，就用写章页的“复制提示词”。</div>
+        <label>API URL</label>
+        <input id="ai-url" value="${esc(a.url)}" placeholder="https://api.deepseek.com/chat/completions">
+        <label>API Key</label>
+        <input id="ai-key" type="password" value="${esc(a.key)}" placeholder="sk-...">
+        <label>模型名</label>
+        <input id="ai-model" value="${esc(a.model)}" placeholder="deepseek-chat">
+        <div class="actions">
+          <button class="btn primary" type="button" onclick="saveAI()">保存AI设置</button>
+          <button class="btn" type="button" onclick="setTab('write')">去写章</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="muted">长期上线不要前端直连暴露Key，要走自己的后端代理。个人临时自用可以先这样试。</div>
+      </div>
+    `;
+  }
+
+  window.saveAI=function(){
+    state.ai={
+      url:document.getElementById('ai-url').value.trim(),
+      key:document.getElementById('ai-key').value.trim(),
+      model:document.getElementById('ai-model').value.trim()
+    };
+    save();
+    toast('AI设置已保存');
+  };
+
+  function copyText(t){
+    if(navigator.clipboard&&window.isSecureContext){
+      navigator.clipboard.writeText(t).then(function(){
+        toast('已复制');
+      }).catch(function(){
+        fallbackCopy(t);
+      });
+    }else{
+      fallbackCopy(t);
+    }
+  }
+
+  function fallbackCopy(t){
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=t;
+      ta.style.position='fixed';
+      ta.style.left='-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0,ta.value.length);
+      const ok=document.execCommand('copy');
+      ta.remove();
+      toast(ok?'已复制':'复制失败，请长按手动复制');
+    }catch(e){
+      toast('复制失败，请长按手动复制');
+    }
+  }
+
+  function downloadFile(name,content,type){
+    try{
+      const blob=new Blob([content],{type:type});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download=name;
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(function(){URL.revokeObjectURL(url)},1000);
+    }catch(e){
+      toast('当前环境不允许下载，请用复制');
+    }
+  }
+
+  window.state=state;
+  window.save=save;
+  window.esc=esc;
+
+  render();
+})();
+</script>
+</body>
+</html>
